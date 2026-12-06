@@ -1,0 +1,55 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated trade portal user profile with entity details and selected B2B workspace role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified corporate email address.",
+          "minLength": 5,
+          "maxLength": 254
+        },
+        "company": {
+          "type": "string",
+          "description": "Company or legal entity name.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "workspaceRole": {
+          "type": "string",
+          "enum": ["customer", "wholesaler", "supplier"],
+          "description": "Selected B2B workspace role (Enterprise Buyer, Regional Wholesaler, or Verified Manufacturer)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["uid", "email", "company", "workspaceRole", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only user profile document storing corporate entity and selected workspace role."
+    }
+  }
+}

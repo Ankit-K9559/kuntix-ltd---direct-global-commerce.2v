@@ -1,0 +1,6 @@
+{
+  "name": "KUNTIX LTD — Direct Global Commerce",
+  "description": "KUNTIX connects buyers, wholesalers and manufacturers through direct sourcing, marketplace discovery and global commerce workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
