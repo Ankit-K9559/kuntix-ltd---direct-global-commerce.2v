@@ -207,11 +207,11 @@ function verifyPortalToken(token: string): PortalSession | null {
   }
 }
 
-function requirePortalAuth(
+async function requirePortalAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required for portal action.' });
@@ -219,12 +219,31 @@ function requirePortalAuth(
   }
   const token = authHeader.slice(7).trim();
   const session = verifyPortalToken(token);
-  if (!session) {
-    res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
+  if (session) {
+    req.portalSession = session;
+    next();
     return;
   }
-  req.portalSession = session;
-  next();
+
+  if (firebaseAdminApp && token.split('.').length === 3) {
+    try {
+      const decoded = await getAuth(firebaseAdminApp).verifyIdToken(token);
+      const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+      if (email) {
+        req.portalSession = {
+          role: 'customer',
+          email,
+          exp: Date.now() + SESSION_TTL_MS,
+        };
+        next();
+        return;
+      }
+    } catch {
+      // Fall through to 401
+    }
+  }
+
+  res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
 }
 
 function readString(body: Record<string, unknown>, key: string, maxLen: number): string {

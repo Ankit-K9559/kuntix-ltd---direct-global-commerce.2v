@@ -223,7 +223,10 @@ export default function App() {
       return;
     }
     try {
-      const updated = await switchPortalRole(portalToken, role);
+      const updated = await switchPortalRole(portalToken, role, {
+        email: userEmail,
+        company: userCompany,
+      });
       setPortalToken(updated.token);
       setSignedInRole(updated.role);
       if (firebaseUser && firebaseUser.emailVerified) {

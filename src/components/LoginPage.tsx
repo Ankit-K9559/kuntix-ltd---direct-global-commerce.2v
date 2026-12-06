@@ -5,6 +5,7 @@ import {
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
   updateProfile,
 } from 'firebase/auth';
 import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
@@ -94,7 +95,6 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [selectedRole, setSelectedRole] = useState<PortalRole>('customer');
-  const [roleTouched, setRoleTouched] = useState(false);
 
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
@@ -115,34 +115,26 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
 
   const handleSelectRole = (role: PortalRole) => {
     setSelectedRole(role);
-    setRoleTouched(true);
     if (errorMsg) setErrorMsg('');
   };
 
-  const completeFirebaseSession = async (params: {
-    isSignup: boolean;
-    preferredCompany?: string;
-  }) => {
+  const completeFirebaseSession = async (preferredCompany?: string) => {
     const user = auth.currentUser;
     if (!user || !user.email) {
       throw new Error('Firebase account did not provide an email address.');
     }
 
-    let resolvedRole: PortalRole = selectedRole;
+    // Never restrict an account to a prior role; always enter the role chosen by the user.
+    const resolvedRole: PortalRole = selectedRole;
     let resolvedCompany =
-      sanitizeSingleLine(params.preferredCompany || user.displayName || '', 140) ||
+      sanitizeSingleLine(preferredCompany || user.displayName || '', 140) ||
       'KUNTIX Trade Partner';
 
     if (user.emailVerified) {
       try {
         const existingProfile = await fetchUserProfile(user.uid);
-        if (existingProfile) {
-          if (!params.isSignup && !roleTouched) {
-            resolvedRole = existingProfile.workspaceRole;
-          }
-          if (!params.preferredCompany && existingProfile.company) {
-            resolvedCompany = existingProfile.company;
-          }
+        if (!preferredCompany && existingProfile?.company) {
+          resolvedCompany = existingProfile.company;
         }
         await syncUserProfileToFirestore({
           uid: user.uid,
@@ -160,6 +152,8 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
       idToken,
       role: resolvedRole,
       company: resolvedCompany,
+      email: user.email,
+      emailVerified: user.emailVerified,
     });
 
     await onAuthenticated(session);
@@ -171,10 +165,7 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
     setGoogleLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
-      await completeFirebaseSession({
-        isSignup: mode === 'register',
-        preferredCompany: sanitizeSingleLine(company, 140) || undefined,
-      });
+      await completeFirebaseSession(sanitizeSingleLine(company, 140) || undefined);
     } catch (err) {
       setErrorMsg(mapFirebaseAuthError(err));
     } finally {
@@ -187,15 +178,18 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
     setErrorMsg('');
     setGoogleLoading(true);
     try {
-      await completeFirebaseSession({
-        isSignup: false,
-        preferredCompany: sanitizeSingleLine(company, 140) || undefined,
-      });
+      await completeFirebaseSession(sanitizeSingleLine(company, 140) || undefined);
     } catch (err) {
       setErrorMsg(mapFirebaseAuthError(err));
     } finally {
       setGoogleLoading(false);
     }
+  };
+
+  const handleSwitchFirebaseAccount = async () => {
+    if (busy) return;
+    setErrorMsg('');
+    await signOut(auth).catch(() => {});
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -230,15 +224,12 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
     try {
       if (mode === 'login') {
         await signInWithEmailAndPassword(auth, cleanEmail, password);
-        await completeFirebaseSession({ isSignup: false });
+        await completeFirebaseSession(cleanCompany || undefined);
       } else {
         const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         await updateProfile(cred.user, { displayName: cleanCompany }).catch(() => {});
         await sendEmailVerification(cred.user).catch(() => {});
-        await completeFirebaseSession({
-          isSignup: true,
-          preferredCompany: cleanCompany,
-        });
+        await completeFirebaseSession(cleanCompany);
       }
     } catch (err) {
       setErrorMsg(mapFirebaseAuthError(err));
@@ -277,7 +268,7 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
                 Sign In to Global Trade Operations.
               </h1>
               <p className="text-sm sm:text-[15px] text-neutral-300 leading-relaxed mt-5 max-w-md">
-                Authenticate with Google or email credentials, select your trade workspace role,
+                Authenticate with Google or email credentials, select any trade workspace role,
                 and access factory-direct allocations across 48 international corridors.
               </p>
 
@@ -304,7 +295,7 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
             <div className="mt-8 pt-5 border-t border-white/10 flex items-center justify-between gap-4 text-xs text-neutral-400 font-mono-num">
               <span className="inline-flex items-center gap-2">
                 <ShieldCheck size={15} className="text-[#ff6b22]" aria-hidden="true" />
-                <span>Firebase Auth &amp; role-verified portal access</span>
+                <span>Any account can sign in under any workspace role</span>
               </span>
             </div>
           </section>
@@ -318,8 +309,8 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
                   </h2>
                   <p className="text-xs text-neutral-400 mt-1">
                     {mode === 'login'
-                      ? 'Choose your role and sign in with Google or corporate email.'
-                      : 'Choose your workspace role and register your trade entity.'}
+                      ? 'Pick any workspace role and sign in with Google or email.'
+                      : 'Pick any workspace role and register your trade account.'}
                   </p>
                 </div>
 
@@ -389,6 +380,9 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
                     );
                   })}
                 </div>
+                <p className="text-[11px] text-neutral-400 mt-2">
+                  Open role access: any verified account can enter any selected workspace role.
+                </p>
               </div>
 
               {firebaseUser?.email && (
@@ -396,14 +390,24 @@ export function LoginPage({ onBackHome, onAuthenticated }: LoginPageProps) {
                   <div className="text-xs text-neutral-300">
                     Signed in as <span className="font-mono-num text-white">{firebaseUser.email}</span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleResumeExistingSession}
-                    className="btn ghost min-h-[40px] px-4 py-2 text-[11px] whitespace-nowrap disabled:opacity-60"
-                  >
-                    {googleLoading ? 'Opening Portal...' : 'Continue to Portal'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleSwitchFirebaseAccount}
+                      className="px-3 py-2 min-h-[40px] border border-white/15 text-[11px] font-mono-num text-neutral-300 hover:text-white hover:border-white/30 whitespace-nowrap disabled:opacity-60"
+                    >
+                      Sign Out
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleResumeExistingSession}
+                      className="btn ghost min-h-[40px] px-4 py-2 text-[11px] whitespace-nowrap disabled:opacity-60"
+                    >
+                      {googleLoading ? 'Opening Portal...' : 'Continue to Portal'}
+                    </button>
+                  </div>
                 </div>
               )}
 
