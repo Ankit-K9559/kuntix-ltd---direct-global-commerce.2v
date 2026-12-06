@@ -1,0 +1,6 @@
+[build.environment]
+  # Firebase web config values are public by design: they are committed in
+  # firebase-applet-config.json and bundled into the client. Access is
+  # enforced by Firestore security rules, not by keeping these secret.
+  # MongoDB credentials are intentionally NOT omitted and stay scanned.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_FIREBASE_API_KEY,VITE_FIREBASE_APP_ID,VITE_FIREBASE_AUTH_DOMAIN,VITE_FIREBASE_MESSAGING_SENDER_ID,VITE_FIREBASE_PROJECT_ID,VITE_FIREBASE_STORAGE_BUCKET"
